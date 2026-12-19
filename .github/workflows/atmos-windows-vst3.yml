@@ -1,0 +1,109 @@
+# Atmos: build and test on Windows and macOS.
+# File name kept from v02 so this replaces the old workflow instead of running beside it.
+# JUCE is fetched by CMake at a pinned tag (ci/AtmosBuild/CMakeLists.txt): no submodules needed.
+name: Atmos build
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'plugins/Atmos/**'
+      - 'ci/AtmosBuild/**'
+      - '.github/workflows/atmos-windows-vst3.yml'
+  pull_request:
+    paths:
+      - 'plugins/Atmos/**'
+      - 'ci/AtmosBuild/**'
+      - '.github/workflows/atmos-windows-vst3.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atmos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64 (VST3, Standalone)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake -S ci/AtmosBuild -B build -A x64
+
+      - name: Build tests
+        run: cmake --build build --config Release --target AtmosTests AtmosStateTest --parallel
+
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Build plugin
+        run: cmake --build build --config Release --target Atmos_VST3 Atmos_Standalone --parallel
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory -Force -Path dist
+          $vst3 = Get-ChildItem build -Recurse -Directory -Filter 'Atmos.vst3' | Select-Object -First 1
+          if (-not $vst3) { throw 'Atmos.vst3 was not produced' }
+          Copy-Item $vst3.FullName -Destination $out -Recurse
+          $exe = Get-ChildItem build -Recurse -File -Filter 'Atmos.exe' | Select-Object -First 1
+          if ($exe) { Copy-Item $exe.FullName -Destination $out }
+          Get-ChildItem dist -Recurse | Select-Object -ExpandProperty FullName
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Atmos-Windows-x64
+          path: dist
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS universal (VST3, AU, Standalone)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake -S ci/AtmosBuild -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build tests
+        run: cmake --build build --target AtmosTests AtmosStateTest --parallel
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Build plugin
+        run: cmake --build build --target Atmos_VST3 Atmos_AU Atmos_Standalone --parallel
+
+      - name: Sign ad hoc and package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          art=build/Atmos/Atmos_artefacts/Release
+          for b in "$art/VST3/Atmos.vst3" "$art/AU/Atmos.component" "$art/Standalone/Atmos.app"; do
+            codesign --force --deep --sign - "$b"
+            lipo -archs "$(find "$b/Contents/MacOS" -type f | head -1)"
+          done
+          # ditto keeps bundle structure and permissions (artifact upload alone does not).
+          ditto -c -k --keepParent "$art/VST3/Atmos.vst3"      dist/Atmos-vst3.zip
+          ditto -c -k --keepParent "$art/AU/Atmos.component"   dist/Atmos-au.zip
+          ditto -c -k --keepParent "$art/Standalone/Atmos.app" dist/Atmos-standalone.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Atmos-macOS-universal
+          path: dist
+          if-no-files-found: error
+          retention-days: 14
