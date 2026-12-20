@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atmos v0.4 – tester guide</title>
+<style>
+  body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 780px; margin: 40px auto; padding: 0 20px; color: #1d1d1f; }
+  h1 { font-size: 26px; margin-bottom: 4px; } h2 { font-size: 19px; margin-top: 34px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+  .sub { color: #666; margin-top: 0; } code { background: #f2f2f2; padding: 1px 5px; border-radius: 4px; font-size: 13.5px; }
+  pre { background: #f2f2f2; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #ddd; padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: #f7f7f7; } li { margin: 4px 0; } .note { background: #fff8e1; padding: 8px 12px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>Atmos v0.4 – tester guide</h1>
+<p class="sub">Stereo reverb with two characters (Space, Ambient), Shimmer, Freeze and presets. Unofficial test build, not signed.</p>
+
+<h2>1. Install</h2>
+<h3>Windows</h3>
+<ol>
+  <li>Download the <b>Atmos-Windows-x64</b> artifact and unzip it.</li>
+  <li>Copy only the <b>Atmos.vst3</b> folder (ignore any other build files) to <code>C:\Program Files\Common Files\VST3\</code>.</li>
+  <li>Rescan plugins in your DAW. <code>Atmos.exe</code> is a standalone version you can run directly.</li>
+</ol>
+<h3>macOS</h3>
+<ol>
+  <li>Download <b>Atmos-macOS-universal</b>, unzip it, then unzip <code>Atmos-vst3.zip</code> and <code>Atmos-au.zip</code>.</li>
+  <li>Copy <code>Atmos.vst3</code> to <code>~/Library/Audio/Plug-Ins/VST3/</code> and <code>Atmos.component</code> to <code>~/Library/Audio/Plug-Ins/Components/</code>.</li>
+  <li>Remove the download quarantine in Terminal:
+<pre>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Atmos.vst3 ~/Library/Audio/Plug-Ins/Components/Atmos.component</pre></li>
+  <li>Restart the DAW. Logic may reject the AU because the build is not signed; use the VST3 in another DAW if so.</li>
+</ol>
+
+<h2>2. What you should see</h2>
+<p>A black panel, 760 × 520 pixels: ATMOS title top left, preset name with arrows and a green <b>ACTIVE</b> pill top right, a SPACE / AMBIENT selector, two rows of four knobs, and a FREEZE row with a snowflake at the bottom. Compare it with <code>docs/panel_preview.png</code> (rendered at double size).</p>
+<ul>
+  <li>Drag a knob up/down (or left/right); double-click resets it.</li>
+  <li>Click the preset name for the menu (factory presets, save, load); the arrows step through presets. An asterisk means you changed something since loading.</li>
+  <li>Click the FREEZE row to hold the tail; click the pill to bypass (the tail rings out).</li>
+</ul>
+
+<h2>3. Listening checklist (v0.4)</h2>
+<table>
+  <tr><th>Check</th><th>What to listen for</th></tr>
+  <tr><td>Start-up preset “Hall”</td><td>Natural medium hall. Turn Decay: the readout should match what you hear at mid frequencies.</td></tr>
+  <tr><td>Tone</td><td>Left: darker tail, full bass. Right: brighter tail and a little less bass. In Ambient, long tails should not turn into a low drone.</td></tr>
+  <tr><td>Diffusion</td><td>Space at 0 %: separate echoes audible on drums; turning up should smooth it over the whole knob (v0.3 did nothing in the top quarter).</td></tr>
+  <tr><td>Size</td><td>The start of the reverb should grow with Size too, not only the tail.</td></tr>
+  <tr><td>Shimmer</td><td>Ambient: 100 % should be “borderline too much”, like file A3 from the prototype. Space: subtle. Listen for warbling in the high octaves, and notes that shimmer noticeably less than others. Shimmer shortens the tail somewhat.</td></tr>
+  <tr><td>Freeze</td><td>Hold a pad for a minute: it should stay as bright as when you froze it (v0.3 went dull). Shimmer fades out while frozen: right or wrong?</td></tr>
+  <tr><td>Bypass</td><td>Bypass from the pill and from the DAW: the tail should ring out, not stop.</td></tr>
+  <tr><td>Ambient bloom</td><td>Ambient should swell in softly, not start with a hard slap.</td></tr>
+  <tr><td>Presets</td><td>Step through all 11; note any that sound wrong or too loud.</td></tr>
+  <tr><td>Clicks</td><td>Move every knob with audio playing; switch Character (a short dip is expected).</td></tr>
+</table>
+
+<h2>4. Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Try</th></tr>
+  <tr><td>Plugin not found (Windows)</td><td>Check the whole <code>Atmos.vst3</code> folder is in <code>C:\Program Files\Common Files\VST3\</code>, then rescan.</td></tr>
+  <tr><td>“damaged” or “can’t be opened” (macOS)</td><td>Run the <code>xattr</code> command above, then restart the DAW.</td></tr>
+  <tr><td>AU missing in Logic</td><td>Unsigned AUs can fail validation; use the VST3 in another host for now.</td></tr>
+  <tr><td>No reverb heard</td><td>Check Mix is above 0 % and the pill says ACTIVE, not BYPASSED.</td></tr>
+  <tr><td>Saved presets</td><td>Windows <code>%APPDATA%\Atmos Audio\Atmos\Presets</code>; macOS <code>~/Library/Audio/Presets/Atmos Audio/Atmos</code>.</td></tr>
+</table>
+
+<h2>5. Uninstall</h2>
+<p>Delete <code>Atmos.vst3</code> (and <code>Atmos.component</code> on macOS) from the folders above, and the presets folder if you want.</p>
+<p class="note">Please report by ear and, for the panel, with a screenshot. Mention the DAW, operating system and sample rate.</p>
+</body>
+</html>

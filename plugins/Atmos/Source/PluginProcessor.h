@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AtmosParams.h"
+#include "PresetManager.h"
 #include "dsp/AtmosReverb.h"
 
 class AtmosProcessor : public juce::AudioProcessor {
@@ -13,7 +14,12 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    using AudioProcessor::processBlockBypassed;
+
+    // The "bypass" parameter is the host's bypass: bypassing keeps the reverb running so tails ring out.
+    juce::AudioProcessorParameter* getBypassParameter() const override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -34,11 +40,14 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    PresetManager presets;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     atmos::Parameters readParameters() const;
 
 private:
+    void runEngine(juce::AudioBuffer<float>&, bool forceBypass);
+
     std::array<std::atomic<float>*, atmos::params::table.size()> raw {};
     atmos::Reverb reverb;
 

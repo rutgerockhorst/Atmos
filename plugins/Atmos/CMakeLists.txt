@@ -1,6 +1,6 @@
 # Atmos plugin target. Expects JUCE to be added already (see ci/AtmosBuild/CMakeLists.txt).
 
-set(ATMOS_VERSION 0.3.0)
+set(ATMOS_VERSION 0.4.0)
 
 set(ATMOS_FORMATS VST3 Standalone)
 set(ATMOS_AU_ARGS "")
@@ -28,7 +28,8 @@ juce_add_plugin(Atmos
 
 target_sources(Atmos PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/PresetManager.cpp)
 
 target_include_directories(Atmos PRIVATE Source)
 

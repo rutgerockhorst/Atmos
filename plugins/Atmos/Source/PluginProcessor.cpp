@@ -4,14 +4,19 @@
 using namespace atmos::params;
 
 namespace {
-enum Index { kMix, kDecay, kSize, kPreDelay, kTone, kDiffusion, kMod, kCharacter, kFreeze };
+constexpr int kMix = indexOf("mix"), kDecay = indexOf("decay"), kSize = indexOf("size"), kPreDelay = indexOf("predelay"),
+              kTone = indexOf("tone"), kDiffusion = indexOf("diffusion"), kMod = indexOf("mod"), kShimmer = indexOf("shimmer"),
+              kCharacter = indexOf("character"), kFreeze = indexOf("freeze"), kBypass = indexOf("bypass");
+static_assert(kMix >= 0 && kDecay >= 0 && kSize >= 0 && kPreDelay >= 0 && kTone >= 0 && kDiffusion >= 0 && kMod >= 0
+              && kShimmer >= 0 && kCharacter >= 0 && kFreeze >= 0 && kBypass >= 0, "parameter table is missing an ID");
 }
 
 AtmosProcessor::AtmosProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "Parameters", createParameterLayout())
+      apvts(*this, nullptr, "Parameters", createParameterLayout()),
+      presets(apvts)
 {
     for (size_t i = 0; i < table.size(); ++i)
         raw[i] = apvts.getRawParameterValue(table[i].id);
@@ -50,9 +55,16 @@ atmos::Parameters AtmosProcessor::readParameters() const
     p.tone       = raw[kTone]->load();
     p.diffusion  = raw[kDiffusion]->load();
     p.modulation = raw[kMod]->load();
+    p.shimmer    = raw[kShimmer]->load();
     p.character  = raw[kCharacter]->load() > 0.5f ? 1 : 0;
     p.freeze     = raw[kFreeze]->load() > 0.5f;
+    p.power      = raw[kBypass]->load() < 0.5f;
     return p;
+}
+
+juce::AudioProcessorParameter* AtmosProcessor::getBypassParameter() const
+{
+    return apvts.getParameter("bypass");
 }
 
 void AtmosProcessor::prepareToPlay(double sampleRate, int)
@@ -68,7 +80,7 @@ bool AtmosProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
     return in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
-void AtmosProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void AtmosProcessor::runEngine(juce::AudioBuffer<float>& buffer, bool forceBypass)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
@@ -78,8 +90,21 @@ void AtmosProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom(1, 0, buffer, 0, 0, n);
 
-    reverb.setParameters(readParameters());
+    auto p = readParameters();
+    if (forceBypass) p.power = false;
+    reverb.setParameters(p);
     reverb.process(buffer.getWritePointer(0), buffer.getWritePointer(1), n);
+}
+
+void AtmosProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    runEngine(buffer, false);
+}
+
+// Hosts that bypass without using the bypass parameter call this: keep the tail ringing.
+void AtmosProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    runEngine(buffer, true);
 }
 
 juce::AudioProcessorEditor* AtmosProcessor::createEditor() { return new AtmosEditor(*this); }
@@ -88,6 +113,7 @@ void AtmosProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty("stateVersion", stateVersion, nullptr);
+    state.setProperty("presetName", presets.getCurrentName(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, dest);
 }
 
@@ -95,8 +121,12 @@ void AtmosProcessor::setStateInformation(const void* data, int size)
 {
     // Unknown IDs are ignored and missing ones keep their default (APVTS behaviour; tested).
     if (auto xml = getXmlFromBinary(data, size))
-        if (xml->hasTagName(apvts.state.getType()))
-            apvts.replaceState(juce::ValueTree::fromXml(*xml));
+        if (xml->hasTagName(apvts.state.getType())) {
+            auto tree = juce::ValueTree::fromXml(*xml);
+            const auto name = tree.getProperty("presetName").toString();
+            apvts.replaceState(tree);
+            presets.restoreName(name);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new AtmosProcessor(); }

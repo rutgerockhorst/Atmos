@@ -21,7 +21,8 @@ if(COMMAND juce_add_console_app AND TARGET Atmos)
     target_sources(AtmosStateTest PRIVATE
         AtmosStateTest.cpp
         ../Source/PluginProcessor.cpp
-        ../Source/PluginEditor.cpp)
+        ../Source/PluginEditor.cpp
+        ../Source/PresetManager.cpp)
     target_include_directories(AtmosStateTest PRIVATE ../Source)
     target_compile_definitions(AtmosStateTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
